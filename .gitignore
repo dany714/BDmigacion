@@ -1,0 +1,26 @@
+.env
+**/.env
+.venv/
+**/__pycache__/
+**/node_modules/
+**/dist/
+*.log
+*.db
+*.zip
+.pytest_cache/
+
+# Configuración privada del servidor
+Caddyfile
+*.pem
+*.key
+*.p12
+*.pfx
+.env.local
+.env.production
+
+# Modelos y resultados generados
+*.joblib
+*.sqlite
+*.sqlite3
+backend/app/models/
+data/

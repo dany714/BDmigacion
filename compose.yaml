@@ -1,0 +1,117 @@
+name: migration-aws
+services:
+  backend:
+    build: ./backend
+    image: migration-backend:aws-v27-2
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      DATA_DIR: /data
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-70}
+      MAX_TOTAL_UPLOAD_MB: ${MAX_TOTAL_UPLOAD_MB:-80}
+      MAX_FILES: ${MAX_FILES:-8}
+      MAX_ROWS: ${MAX_ROWS:-125000}
+      MAX_CELLS: ${MAX_CELLS:-2500000}
+      RETENTION_HOURS: ${RETENTION_HOURS:-2}
+      MAX_ACTIVE_SESSIONS: ${MAX_ACTIVE_SESSIONS:-12}
+      MAX_GENERATION_SECONDS: ${MAX_GENERATION_SECONDS:-180}
+      MAX_GENERATION_CPU_SECONDS: ${MAX_GENERATION_CPU_SECONDS:-160}
+      MAX_GENERATION_RSS_MB: ${MAX_GENERATION_RSS_MB:-2300}
+      MAX_PENDING_GENERATIONS: ${MAX_PENDING_GENERATIONS:-3}
+      MAX_SESSION_DISK_MB: ${MAX_SESSION_DISK_MB:-900}
+      ALLOWED_ORIGINS: https://${SITE_HOST:?Configura SITE_HOST en .env}
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_PROVIDER: ${AI_PROVIDER:-openai}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-6-luna}
+    expose:
+      - '8000'
+    volumes:
+      - temporary_data:/data
+    networks:
+      - internal
+      - ai_egress
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=128m
+    mem_limit: 3g
+    cpus: 1.5
+    pids_limit: 128
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ['CMD','python','-c','import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=5)']
+      interval: 30s
+      timeout: 8s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  frontend:
+    build: ./frontend
+    image: migration-frontend:aws-v27-2
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - '80'
+    networks:
+      - internal
+      - edge
+    mem_limit: 256m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - frontend
+    environment:
+      SITE_HOST: ${SITE_HOST:?Configura SITE_HOST en .env}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:?Configura BASIC_AUTH_USER en .env}
+      BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:?Configura BASIC_AUTH_HASH en .env}
+    ports:
+      - '80:80/tcp'
+      - '443:443/tcp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - edge
+    mem_limit: 256m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+
+volumes:
+  temporary_data:
+  caddy_data:
+  caddy_config:
+
+networks:
+  edge: {}
+  internal:
+    internal: true
+  ai_egress: {}
